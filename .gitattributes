@@ -1,0 +1,12 @@
+# Normalise line endings so a clone on Windows and a clone on Linux agree.
+* text=auto eol=lf
+
+# Shell scripts must keep LF endings; CRLF makes the shebang fail on Linux
+# with a confusing "bad interpreter" error.
+*.sh text eol=lf
+
+# Binary-ish artefacts git should not touch.
+*.png binary
+*.jpg binary
+*.gz binary
+*.whl binary

@@ -1,0 +1,112 @@
+[project]
+# Distribution name on PyPI. Import name stays `pgmesh`.
+name = "pgmesh"
+version = "0.1.0"
+authors = [
+  { name = "Mayur Adlak", email = "mayuradlak030@gmail.com" },
+]
+description = "Async orchestration layer for applications talking to many PostgreSQL databases — one pool per database, parallel queries, concurrency limits, timeouts and failure isolation."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+keywords = [
+    "postgresql",
+    "postgres",
+    "asyncpg",
+    "asyncio",
+    "multi-tenant",
+    "connection-pool",
+    "database",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Database :: Front-Ends",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+# asyncpg is the only runtime dependency; the driver is not reimplemented here.
+dependencies = [
+    "asyncpg>=0.29",
+]
+
+[project.optional-dependencies]
+demo = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-dotenv>=1.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/Mayuradlak123/pgmesh"
+"Bug Tracker" = "https://github.com/Mayuradlak123/pgmesh/issues"
+"Changelog" = "https://github.com/Mayuradlak123/pgmesh/releases"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "httpx>=0.27",
+    "asgi-lifespan>=2.1",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "python-dotenv>=1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pgmesh"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "examples/", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"
+# Lets the API tests import the FastAPI demo as examples.fastapi_demo.main
+pythonpath = ["."]
+markers = [
+    "integration: talks to a real PostgreSQL instance (deselect with -m 'not integration')",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    # __all__ and __slots__ are grouped by meaning here, not alphabetically.
+    "RUF022",
+    "RUF023",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert that *something* was raised where the exact type is the subject
+# of a neighbouring, more specific test.
+"tests/*" = ["B017"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/pgmesh"]
+strict = true
+# asyncpg ships no type stubs of its own.
+[[tool.mypy.overrides]]
+module = "asyncpg.*"
+ignore_missing_imports = true
