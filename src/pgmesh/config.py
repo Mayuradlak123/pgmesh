@@ -105,6 +105,7 @@ class DatabaseConfig:
     query_timeout: float | None
     max_inactive_connection_lifetime: float
     connect_kwargs: dict[str, Any]
+    explain: bool = False
 
     @property
     def safe_dsn(self) -> str:
@@ -127,6 +128,7 @@ class ClusterConfig:
     pool_max_size: int = 10
     max_inactive_connection_lifetime: float = 300.0
     connect_kwargs: dict[str, Any] = None  # type: ignore[assignment]
+    explain: bool = False
 
     def __post_init__(self) -> None:
         if self.connect_kwargs is None:
@@ -156,6 +158,7 @@ class ClusterConfig:
             query_timeout=base.query_timeout,
             max_inactive_connection_lifetime=base.max_inactive_connection_lifetime,
             connect_kwargs=dict(base.connect_kwargs),
+            explain=base.explain,
         )
 
 

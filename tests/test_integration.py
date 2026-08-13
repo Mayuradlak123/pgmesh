@@ -114,3 +114,32 @@ async def test_one_unreachable_database_does_not_break_the_others() -> None:
 
 async def test_health_against_a_real_server(cluster: PGCluster) -> None:
     assert await cluster.health() == {1: True, 2: True, "analytics": True}
+
+
+async def test_explain_returns_a_real_plan(cluster: PGCluster) -> None:
+    plan = await cluster.connection(1).explain("SELECT 1")
+    assert plan
+    assert any("Result" in line or "Scan" in line for line in plan)
+
+
+async def test_explain_analyze_reports_actual_time(cluster: PGCluster) -> None:
+    plan = await cluster.connection(1).explain("SELECT 1", analyze=True)
+    assert any("actual time" in line for line in plan)
+
+
+async def test_the_explain_flag_does_not_double_apply_a_write() -> None:
+    """The claim the flag rests on, checked against a real server.
+
+    Plain EXPLAIN plans an INSERT without running it, so a row must be
+    inserted exactly once even with plan capture enabled.
+    """
+    async with PGCluster({1: DSN}, explain=True) as db:
+        handle = db.connection(1)
+        table = "pgmesh_explain_write_test"
+        await handle.command(f"DROP TABLE IF EXISTS {table}")
+        await handle.command(f"CREATE TABLE {table} (n int)")
+        try:
+            await handle.command(f"INSERT INTO {table} VALUES ($1)", 1)
+            assert await handle.fetchval(f"SELECT count(*) FROM {table}") == 1
+        finally:
+            await handle.command(f"DROP TABLE IF EXISTS {table}")

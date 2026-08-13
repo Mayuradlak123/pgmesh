@@ -102,6 +102,7 @@ statement text.
 | `fetchval(sql, *args)` | the first column of the first row |
 | `command(sql, *args)` | PostgreSQL's status tag, e.g. `'UPDATE 3'` |
 | `executemany(sql, args_seq)` | `None` — one execution per parameter tuple |
+| `explain(sql, *args)` | the query plan, one string per line |
 
 ### Query many databases at once
 
@@ -254,6 +255,38 @@ async with db.connection(1).acquire() as conn:
 
 The connection is always released, including when the body raises.
 
+### Query plans
+
+Ask for a plan directly:
+
+```python
+plan = await db.connection(1).explain("SELECT * FROM users WHERE email = $1", "a@b.com")
+for line in plan:
+    print(line)
+```
+
+Or turn on plan capture for every query — **off by default**:
+
+```python
+db = PGCluster(databases, explain=True)
+```
+
+With the flag on, each statement's plan is logged to the `pgmesh` logger at `INFO`
+before the statement runs, on the same connection so the plan describes the same session.
+
+Two things worth knowing:
+
+- The flag uses **plain `EXPLAIN`**, which plans a statement without executing it. Your
+  `INSERT` reaches the server exactly once. This is deliberate — `EXPLAIN ANALYZE` *does*
+  execute, so using it here would double-apply every write.
+- `explain(sql, analyze=True)` switches to `EXPLAIN (ANALYZE, BUFFERS, VERBOSE)` for real
+  timings. That **does** execute the statement. On a write, wrap it in a transaction you
+  roll back.
+
+Plan capture costs an extra round trip per query, so it's a debugging aid rather than
+something to leave on in production. A statement PostgreSQL can't explain (`VACUUM`,
+`SET`) is skipped silently — a diagnostic never becomes the reason a query fails.
+
 ### Health
 
 ```python
@@ -280,6 +313,7 @@ PGCluster(
     connect_timeout=10,      # seconds to open a connection
     pool_min_size=1,
     pool_max_size=10,        # per database
+    explain=False,           # log a query plan for every statement
     connect_kwargs={"ssl": "require"},   # passed through to asyncpg
 )
 ```

@@ -1,7 +1,7 @@
 [project]
 # Distribution name on PyPI. Import name stays `pgmesh`.
 name = "pgmesh"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
   { name = "Mayur Adlak", email = "mayuradlak030@gmail.com" },
 ]

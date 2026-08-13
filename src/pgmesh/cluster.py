@@ -60,6 +60,7 @@ class PGCluster:
         pool_max_size: int = 10,
         max_inactive_connection_lifetime: float = 300.0,
         connect_kwargs: dict[str, Any] | None = None,
+        explain: bool = False,
         pool_factory: PoolFactory | None = None,
     ) -> None:
         """Register ``databases`` as ``{id_or_label: connection_string}``.
@@ -73,6 +74,11 @@ class PGCluster:
             database gets its own pool of this shape.
         :param connect_kwargs: extra keyword arguments passed straight to the
             driver's ``create_pool`` (``ssl``, ``server_settings``, ...).
+        :param explain: log the query plan for every statement. Off by default.
+            Uses plain ``EXPLAIN``, so statements are planned but never executed
+            twice — a write cannot be double-applied. It does cost one extra
+            round trip per query, so it is a debugging aid, not a production
+            default. For a one-off plan, use :meth:`DBHandle.explain` instead.
         :param pool_factory: alternative pool builder; mainly a testing seam.
 
         Connection strings are taken as given — pgmesh never reads them from
@@ -86,6 +92,7 @@ class PGCluster:
             pool_max_size=pool_max_size,
             max_inactive_connection_lifetime=max_inactive_connection_lifetime,
             connect_kwargs=dict(connect_kwargs or {}),
+            explain=explain,
         )
         self._pool_factory = pool_factory
         self._closed = False

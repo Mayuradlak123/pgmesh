@@ -206,6 +206,30 @@ class DBHandle:
         """Run ``sql`` once per parameter tuple, in a single implicit transaction."""
         await self._run("executemany", sql, (list(args_seq),), timeout)
 
+    async def explain(
+        self,
+        sql: str,
+        *args: Any,
+        analyze: bool = False,
+        timeout: float | None = None,
+    ) -> list[str]:
+        """Return PostgreSQL's query plan for ``sql``, one line per row.
+
+            for line in await db.connection(1).explain("SELECT * FROM users WHERE id = $1", 7):
+                print(line)
+
+        Plain ``EXPLAIN`` only *plans* the statement — it is never executed, so
+        this is safe to call against anything, including writes.
+
+        ``analyze=True`` switches to ``EXPLAIN (ANALYZE, BUFFERS)``, which
+        **does execute the statement** to collect real timings. On an
+        ``INSERT``/``UPDATE``/``DELETE`` that means the write really happens.
+        Wrap it in a transaction you roll back if that is not what you want.
+        """
+        prefix = "EXPLAIN (ANALYZE, BUFFERS, VERBOSE)" if analyze else "EXPLAIN"
+        rows = await self._run("fetch", f"{prefix} {sql}", args, timeout, auto_explain=False)
+        return [str(row[0]) for row in rows]
+
     async def ping(self, *, timeout: float | None = None) -> bool:
         """``SELECT 1`` — a cheap liveness check. Returns False instead of raising."""
         try:
@@ -222,18 +246,53 @@ class DBHandle:
         sql: str,
         args: tuple[Any, ...],
         timeout: float | None,
+        *,
+        auto_explain: bool = True,
     ) -> Any:
         """Acquire, run one driver call under a timeout, release, map errors."""
         if self._closed:
             raise ClusterClosedError(f"Database {self._config.id!r} is closed")
         limit = self._resolve_timeout(timeout)
         async with self.acquire(timeout=limit) as connection:
+            if auto_explain and self._config.explain and method != "executemany":
+                await self._log_plan(connection, sql, args, limit)
             try:
                 return await self._await_with_timeout(
                     getattr(connection, method)(sql, *args), limit
                 )
             except Exception as exc:
                 raise self._wrap(exc, limit) from exc
+
+    async def _log_plan(
+        self,
+        connection: Any,
+        sql: str,
+        args: tuple[Any, ...],
+        timeout: float | None,
+    ) -> None:
+        """Fetch and log the plan for ``sql`` on the connection about to run it.
+
+        Plain ``EXPLAIN`` — the statement is planned, never executed, so this
+        cannot double-apply a write.
+
+        Best effort by design: not every statement is explainable (``CREATE
+        TABLE``, ``SET``, ``VACUUM``), and a diagnostic that breaks the query it
+        was meant to diagnose is worse than no diagnostic. Failures are logged
+        and swallowed.
+        """
+        try:
+            rows = await self._await_with_timeout(
+                connection.fetch(f"EXPLAIN {sql}", *args), timeout
+            )
+            # Formatting stays inside the guard too: an unexpected row shape
+            # must not turn a diagnostic into the cause of a failed query.
+            plan = "\n".join(f"    {row[0]}" for row in rows)
+        except Exception as exc:
+            logger.debug(
+                "Could not EXPLAIN a statement on database %r: %s", self.id, _reason(exc)
+            )
+            return
+        logger.info("Query plan on database %r for %s:\n%s", self.id, _one_line(sql), plan)
 
     def _resolve_timeout(self, timeout: float | None) -> float | None:
         """Per-call timeout wins; otherwise the cluster default."""
@@ -275,6 +334,12 @@ def _is_connection_error(exc: BaseException) -> bool:
 def _reason(exc: BaseException) -> str:
     text = str(exc).strip()
     return text or exc.__class__.__name__
+
+
+def _one_line(sql: str, limit: int = 120) -> str:
+    """Collapse a statement onto one line for a log record."""
+    collapsed = " ".join(sql.split())
+    return collapsed if len(collapsed) <= limit else collapsed[: limit - 1] + "…"
 
 
 async def _suppress(awaitable: Awaitable[Any]) -> None:
